@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Loot Vault - 9-Layer Security</title>
+  <title>Loot Vault - 10-Layer Security</title>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -71,64 +71,23 @@
       backdrop-filter: blur(10px);
     }
 
-    .crown-badge {
-      font-size: 44px;
-      margin-bottom: 6px;
-      filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.9));
-    }
-
+    .crown-badge { font-size: 44px; margin-bottom: 6px; filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.9)); }
     .brand-title {
-      font-size: 26px;
-      font-weight: 900;
-      letter-spacing: 1.5px;
+      font-size: 26px; font-weight: 900; letter-spacing: 1.5px;
       background: linear-gradient(180deg, #ffffff 15%, #fde047 55%, #d97706 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      text-shadow: 0 2px 15px rgba(245, 158, 11, 0.4);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       margin-bottom: 6px;
     }
-
-    .subtitle {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 2px;
-      color: #fca5a5;
-      margin-bottom: 20px;
-      font-weight: 600;
-    }
-
-    .desc {
-      font-size: 14px;
-      color: #e2e8f0;
-      line-height: 1.5;
-      margin-bottom: 24px;
-    }
-
+    .subtitle { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; color: #fca5a5; margin-bottom: 20px; font-weight: 600; }
+    .desc { font-size: 14px; color: #e2e8f0; line-height: 1.5; margin-bottom: 24px; }
     .btn {
       background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #d97706 100%);
-      color: #140800;
-      border: none;
-      padding: 15px 22px;
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      border-radius: 14px;
-      cursor: pointer;
-      width: 100%;
+      color: #140800; border: none; padding: 15px 22px; font-size: 16px; font-weight: 800;
+      border-radius: 14px; cursor: pointer; width: 100%;
       box-shadow: 0 6px 22px rgba(245, 158, 11, 0.55);
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-
-    .btn:active { transform: scale(0.97); }
     .btn:disabled { background: #334155; color: #94a3b8; box-shadow: none; cursor: not-allowed; }
-
-    #status {
-      margin-top: 18px;
-      font-size: 13.5px;
-      color: #fcd34d;
-      min-height: 20px;
-      line-height: 1.4;
-    }
+    #status { margin-top: 18px; font-size: 13.5px; color: #fcd34d; min-height: 20px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -143,7 +102,7 @@
   <div class="card">
     <div class="crown-badge">👑</div>
     <div class="brand-title">💎 LOOT VAULT 💎</div>
-    <div class="subtitle">9-Layer Anti-Fraud Shield</div>
+    <div class="subtitle">10-Layer Anti-Fraud Shield</div>
     <p class="desc">Apna account unlock karne aur rewards claim karne ke liye niche button dabakar device verify karein.</p>
 
     <div class="cf-turnstile"
@@ -193,9 +152,7 @@
       return new Promise((resolve) => {
         try {
           const req = indexedDB.open("LV_Shield_DB", 1);
-          req.onupgradeneeded = (e) => {
-            e.target.result.createObjectStore("vault");
-          };
+          req.onupgradeneeded = (e) => { e.target.result.createObjectStore("vault"); };
           req.onsuccess = (e) => {
             const db = e.target.result;
             const tx = db.transaction("vault", "readonly");
@@ -211,9 +168,7 @@
     function setIDB(uid) {
       try {
         const req = indexedDB.open("LV_Shield_DB", 1);
-        req.onupgradeneeded = (e) => {
-          e.target.result.createObjectStore("vault");
-        };
+        req.onupgradeneeded = (e) => { e.target.result.createObjectStore("vault"); };
         req.onsuccess = (e) => {
           const db = e.target.result;
           const tx = db.transaction("vault", "readwrite");
@@ -231,9 +186,7 @@
 
       const owners = [ls, ck, wn, idb].filter(x => x && x.length > 3);
       for (let i = 0; i < owners.length; i++) {
-        if (owners[i] !== uid) {
-          return true;
-        }
+        if (owners[i] !== uid) return true;
       }
 
       try { localStorage.setItem("lv_owner_uid", uid); } catch (e) {}
@@ -243,75 +196,38 @@
       return false;
     }
 
-    function getLock1_GPU() {
+    function getHardwareSignature() {
+      let gpu = "nogl";
       try {
         const c = document.createElement('canvas');
         const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
-        if (!gl) return "nogl";
-        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-        const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-        const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-        const prec = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
-        const pStr = prec ? (prec.rangeMin + ":" + prec.rangeMax + ":" + prec.precision) : "noprec";
-        return fnv1a(vendor + "~" + renderer + "~" + pStr + "~" + gl.getParameter(gl.MAX_VERTEX_ATTRIBS));
-      } catch (e) { return "glerr"; }
-    }
+        if (gl) {
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+          const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+          gpu = vendor + "~" + renderer;
+        }
+      } catch (e) {}
 
-    async function getLock2_Audio() {
-      try {
-        const AudioCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        if (!AudioCtx) return "noaud";
-        const ctx = new AudioCtx(1, 44100, 44100);
-        const osc = ctx.createOscillator();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(10000, ctx.currentTime);
-        const comp = ctx.createDynamicsCompressor();
-        comp.threshold.setValueAtTime(-50, ctx.currentTime);
-        comp.knee.setValueAtTime(40, ctx.currentTime);
-        comp.ratio.setValueAtTime(12, ctx.currentTime);
-        comp.attack.setValueAtTime(0, ctx.currentTime);
-        comp.release.setValueAtTime(0.25, ctx.currentTime);
-        osc.connect(comp);
-        comp.connect(ctx.destination);
-        osc.start(0);
-        const buf = await ctx.startRendering();
-        const data = buf.getChannelData(0);
-        let sum = 0;
-        for (let i = 4500; i < 5000; i++) sum += Math.abs(data[i]);
-        return fnv1a(sum.toFixed(10));
-      } catch (e) { return "auderr"; }
-    }
-
-    function getLock3_Canvas() {
-      try {
-        const c = document.createElement('canvas');
-        c.width = 240;
-        c.height = 60;
-        const ctx = c.getContext('2d');
-        ctx.textBaseline = "alphabetic";
-        ctx.fillStyle = "#f60";
-        ctx.fillRect(10, 10, 100, 30);
-        ctx.fillStyle = "#069";
-        ctx.font = "15px Arial";
-        ctx.fillText("LootVault_8Layer_2026!@#", 12, 32);
-        const w1 = ctx.measureText("mmmmmmmmmmlli").width;
-        ctx.font = "15px Georgia";
-        const w2 = ctx.measureText("mmmmmmmmmmlli").width;
-        return fnv1a(c.toDataURL() + "|" + w1 + "|" + w2);
-      } catch (e) { return "cnverr"; }
-    }
-
-    function getLock4_ScreenCPU() {
-      const raw = [
+      const scr = [
         screen.width + "x" + screen.height,
         window.devicePixelRatio || 1,
-        screen.colorDepth || 24,
         navigator.hardwareConcurrency || 0,
         navigator.maxTouchPoints || 0,
-        Intl.DateTimeFormat().resolvedOptions().timeZone || "utc",
-        navigator.platform || ""
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "utc"
       ].join("|");
-      return fnv1a(raw);
+
+      return fnv1a(gpu + "||" + scr);
+    }
+
+    async function getIPHash() {
+      try {
+        const ctrl = new AbortController();
+        setTimeout(() => ctrl.abort(), 2500);
+        const res = await fetch("https://api.ipify.org?format=json", { signal: ctrl.signal });
+        const data = await res.json();
+        return data && data.ip ? fnv1a(data.ip) : "noip";
+      } catch (e) { return "noip"; }
     }
 
     async function verifyDevice() {
@@ -328,16 +244,14 @@
       }
 
       btn.disabled = true;
-      statusEl.innerHTML = "⏳ Running 9-layer security scan...";
+      statusEl.innerHTML = "⏳ Running 10-layer security scan...";
 
       const isStorageDup = await checkAndSetBrowserLock(uid);
-      const l1 = getLock1_GPU();
-      const l2 = await getLock2_Audio();
-      const l3 = getLock3_Canvas();
-      const l4 = getLock4_ScreenCPU();
+      const hwHash = getHardwareSignature();
+      const ipHash = await getIPHash();
 
       const prefix = isStorageDup ? "f_" : "v_";
-      const code = prefix + l1 + "_" + l2 + "_" + l3 + "_" + l4;
+      const code = prefix + hwHash + "_" + ipHash;
 
       if (isStorageDup) {
         statusEl.innerHTML = "⚠️ <b>Duplicate Device Detected!</b><br>Returning to bot in 1 second...";
