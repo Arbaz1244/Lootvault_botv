@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LOOT VAULT VIP ARCADE</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --gold: #ffd700;
+    --gold-dark: #b8860b;
+    --bg: #090414;
+    --accent: #ff2e63;
+    --green: #00e676;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: radial-gradient(circle at top, #281152 0%, #080312 85%);
+    color: #fff;
+    min-height: 100vh;
+    padding-bottom: 35px;
+    overflow-x: hidden;
+  }
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px;
+    background: rgba(18, 9, 38, 0.94);
+    border-bottom: 1.5px solid rgba(255, 215, 0, 0.3);
+    position: sticky; top: 0; z-index: 50; backdrop-filter: blur(10px);
+  }
+  .brand { font-weight: 900; font-size: 15px; letter-spacing: 0.6px; color: var(--gold); text-shadow: 0 0 12px rgba(255,215,0,0.55); }
+  .bal-pill {
+    background: linear-gradient(135deg, #2f1a5e, #180b36);
+    border: 1.5px solid var(--gold);
+    padding: 6px 14px; border-radius: 20px;
+    font-weight: 900; font-size: 14px; color: var(--gold);
+    box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+  }
+  .bet-bar { display: flex; gap: 8px; justify-content: center; padding: 12px; }
+  .bet-btn {
+    background: #1d113b; border: 1px solid #4c3385; color: #e2d9ff;
+    padding: 7px 14px; border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer;
+    transition: 0.18s;
+  }
+  .bet-btn.active {
+    background: linear-gradient(135deg, #ffd700, #ff9500);
+    color: #170900; border-color: #fff;
+    box-shadow: 0 0 16px rgba(255, 200, 0, 0.65); transform: scale(1.06);
+  }
+  .tabs {
+    display: flex; gap: 8px; overflow-x: auto; padding: 2px 12px 12px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto; padding: 9px 14px; border-radius: 12px;
+    background: #1a0f36; border: 1px solid #39236b;
+    font-weight: 800; font-size: 13px; color: #cbb8ff; cursor: pointer;
+  }
+  .tab.active {
+    background: linear-gradient(135deg, #ff2e63, #ff6b35);
+    color: #fff; border-color: #ffb3c6;
+    box-shadow: 0 4px 15px rgba(255, 46, 99, 0.45);
+  }
+  .stage {
+    margin: 0 12px; padding: 16px;
+    background: linear-gradient(180deg, #1d103d 0%, #0f0724 100%);
+    border: 1.5px solid rgba(255, 215, 0, 0.4);
+    border-radius: 20px;
+    box-shadow: 0 14px 38px rgba(0,0,0,0.65), inset 0 0 28px rgba(255, 215, 0, 0.08);
+  }
+  .game-title {
+    text-align: center; font-size: 18px; font-weight: 900;
+    color: var(--gold); margin-bottom: 4px; text-transform: uppercase;
+  }
+  .game-sub { text-align: center; font-size: 12px; color: #b19ee0; margin-bottom: 14px; }
+
+  /* JILI Fortune Gems 3x3 + 4th Multiplier Reel */
+  .jili-frame {
+    display: grid; grid-template-columns: repeat(3, 1fr) 1.15fr; gap: 8px;
+    background: #080312; padding: 10px; border-radius: 16px;
+    border: 2px solid var(--gold-dark);
+    box-shadow: inset 0 0 22px #000;
+  }
+  .reel-col { display: flex; flex-direction: column; gap: 8px; }
+  .gem-cell {
+    height: 64px; border-radius: 12px;
+    background: radial-gradient(circle, #2e1a63, #13082e);
+    border: 1px solid #533696;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 27px; font-weight: 900; transition: transform 0.15s;
+  }
+  .gem-cell.win-glow {
+    border: 2px solid var(--gold);
+    background: radial-gradient(circle, #694b00, #261900);
+    box-shadow: 0 0 18px var(--gold);
+    animation: pulseWin 0.55s infinite alternate;
+  }
+  .mult-col {
+    background: linear-gradient(180deg, #420e33, #1c0516);
+    border: 1.5px solid #ff4d88; border-radius: 12px;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 6px;
+  }
+  .mult-box {
+    height: 60px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 16px; color: #ff8cb3;
+    background: rgba(0,0,0,0.45);
+  }
+  .mult-box.center {
+    border: 2px solid var(--gold); color: var(--gold);
+    background: radial-gradient(circle, #6e4f00, #2b1d00);
+    font-size: 20px; box-shadow: 0 0 16px rgba(255,215,0,0.55);
+  }
+  @keyframes pulseWin { from { transform: scale(0.95); } to { transform: scale(1.06); } }
+  .spin-anim { animation: blurSpin 0.11s infinite linear; }
+  @keyframes blurSpin { 0% { transform: translateY(-4px); filter: blur(1px); } 100% { transform: translateY(4px); filter: blur(1px); } }
+
+  /* Rocket Crash */
+  .rocket-box {
+    position: relative; height: 205px; border-radius: 16px;
+    background: radial-gradient(circle at bottom left, #22144f, #070312);
+    border: 1.5px solid #442d80; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+  }
+  .rocket-x { font-size: 42px; font-weight: 900; color: #fff; text-shadow: 0 0 22px rgba(0,230,118,0.65); z-index: 2; }
+  .rocket-x.crashed { color: #ff2e63; text-shadow: 0 0 25px #ff2e63; }
+  .rocket-ship { position: absolute; bottom: 18px; left: 22px; font-size: 38px; transition: transform 0.1s linear; z-index: 2; }
+  .target-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+  .t-btn {
+    padding: 9px 4px; border-radius: 10px; background: #1f1340; border: 1px solid #4e368a;
+    color: #fff; font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+  .t-btn.active { background: var(--green); color: #041f10; border-color: #fff; }
+
+  /* Mines & Coin/Dice */
+  .mines-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+  .mine-tile {
+    height: 74px; border-radius: 14px;
+    background: linear-gradient(145deg, #2b1a59, #160c30);
+    border: 1.5px solid #533899;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; cursor: pointer; box-shadow: 0 5px 0 #0c061c;
+  }
+  .mine-tile:active { transform: translateY(3px); }
+  .duel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .duel-card {
+    padding: 20px 10px; border-radius: 16px;
+    background: linear-gradient(145deg, #291854, #140a2b);
+    border: 1.5px solid #583ca1; text-align: center;
+    font-size: 16px; font-weight: 900; cursor: pointer;
+  }
+  .duel-card:active { transform: scale(0.97); }
+
+  .action-btn {
+    width: 100%; margin-top: 14px; padding: 14px; border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #ffd700, #ff8c00);
+    color: #1a0b00; font-size: 16px; font-weight: 900; letter-spacing: 0.5px;
+    cursor: pointer; box-shadow: 0 6px 20px rgba(255, 165, 0, 0.45);
+  }
+  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .status-banner {
+    margin-top: 12px; padding: 10px; border-radius: 12px; text-align: center;
+    font-size: 13px; font-weight: 800; background: rgba(255,255,255,0.07);
+  }
+  .sync-btn {
+    display: block; width: calc(100% - 24px); margin: 16px auto 0; padding: 14px;
+    border-radius: 14px; border: 2px solid var(--green);
+    background: linear-gradient(135deg, rgba(0,230,118,0.25), rgba(0,180,90,0.14));
+    color: #fff; font-weight: 900; font-size: 15px; cursor: pointer;
+    box-shadow: 0 0 20px rgba(0, 230, 118, 0.35);
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">💎 LOOT VAULT VIP</div>
+  <div class="bal-pill">💰 <span id="balDisplay">0</span> Pts</div>
+</div>
+
+<div class="bet-bar">
+  <button class="bet-btn active" onclick="setBet(1, this)">1 Pt</button>
+  <button class="bet-btn" onclick="setBet(2, this)">2 Pts</button>
+  <button class="bet-btn" onclick="setBet(4, this)">4 Pts</button>
+  <button class="bet-btn" onclick="setBet(6, this)">6 Pts</button>
+  <button class="bet-btn" onclick="setBet(7, this)">7 Pts</button>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchGame('fg1', this)">🦅 Fortune Gems 1</div>
+  <div class="tab" onclick="switchGame('fg2', this)">👑 Fortune Gems 2</div>
+  <div class="tab" onclick="switchGame('fg3', this)">🔥 Fortune Gems 3</div>
+  <div class="tab" onclick="switchGame('rocket', this)">🚀 Rocket Crash</div>
+  <div class="tab" onclick="switchGame('mines', this)">💣 Mines 3x3</div>
+  <div class="tab" onclick="switchGame('coin', this)">🪙 Coin / Dice / Dragon</div>
+</div>
+
+<!-- JILI FORTUNE GEMS 1 / 2 / 3 -->
+<div id="view-jili" class="stage">
+  <div class="game-title" id="jiliTitle">🦅 JILI FORTUNE GEMS 1</div>
+  <div class="game-sub" id="jiliSub">Classic Garuda 3x3 + 4th Multiplier Wheel</div>
+
+  <div class="jili-frame">
+    <div class="reel-col">
+      <div class="gem-cell">💎</div><div class="gem-cell">🦅</div><div class="gem-cell">🔴</div>
+    </div>
+    <div class="reel-col">
+      <div class="gem-cell">👑</div><div class="gem-cell">🦅</div><div class="gem-cell">🟢</div>
+    </div>
+    <div class="reel-col">
+      <div class="gem-cell">🔵</div><div class="gem-cell">🦅</div><div class="gem-cell">💎</div>
+    </div>
+    <div class="mult-col">
+      <div class="mult-box" id="mTop">2x</div>
+      <div class="mult-box center" id="mMid">1.8x</div>
+      <div class="mult-box" id="mBot">5x</div>
+    </div>
+  </div>
+
+  <button class="action-btn" id="spinBtn" onclick="playJili()">🎰 SPIN (<span id="betLabel1">1</span> Pt)</button>
+  <div class="status-banner" id="jiliMsg">Tap SPIN to play!</div>
+</div>
+
+<!-- ROCKET CRASH -->
+<div id="view-rocket" class="stage" style="display:none;">
+  <div class="game-title">🚀 ROCKET CRASH LIVE</div>
+  <div class="game-sub">Select Auto-Cashout Target & Launch!</div>
+
+  <div class="rocket-box">
+    <div class="rocket-x" id="rocketX">1.00x</div>
+    <div class="rocket-ship" id="rocketShip">🚀</div>
+  </div>
+
+  <div class="target-row">
+    <button class="t-btn" onclick="setTarget(1.5, this)">1.5x</button>
+    <button class="t-btn active" onclick="setTarget(2.0, this)">2.0x</button>
+    <button class="t-btn" onclick="setTarget(3.0, this)">3.0x</button>
+    <button class="t-btn" onclick="setTarget(5.0, this)">5.0x</button>
+  </div>
+
+  <button class="action-btn" id="launchBtn" onclick="playRocket(false)">🚀 LAUNCH (<span id="betLabel2">1</span> Pt)</button>
+  <button class="t-btn" style="width:100%; margin-top:8px;" onclick="playRocket(true)">👀 Free Demo Flight (No Bet)</button>
+  <div class="status-banner" id="rocketMsg">Ready for takeoff!</div>
+</div>
+
+<!-- MINES 3x3 -->
+<div id="view-mines" class="stage" style="display:none;">
+  <div class="game-title">💣 TREASURE MINES (1.5x)</div>
+  <div class="game-sub">Pick a safe gem & avoid the hidden bombs!</div>
+  <div class="mines-grid" id="minesGrid"></div>
+  <div class="status-banner" id="minesMsg">Tap any tile to bet & reveal!</div>
+</div>
+
+<!-- COIN FLIP, DICE & DRAGON TIGER -->
+<div id="view-coin" class="stage" style="display:none;">
+  <div class="game-title">🪙 INSTANT 1.8x ARENA</div>
+  <div class="game-sub">Coin Flip • Lucky Dice • Dragon vs Tiger</div>
+  <div class="duel-row">
+    <div class="duel-card" onclick="playQuick('HEADS')">👑<br>HEADS (1.8x)</div>
+    <div class="duel-card" onclick="playQuick('TAILS')">🦅<br>TAILS (1.8x)</div>
+    <div class="duel-card" onclick="playQuick('DICE LOW 1-3')">🎲<br>LOW 1-3 (1.8x)</div>
+    <div class="duel-card" onclick="playQuick('DICE HIGH 4-6')">🔥<br>HIGH 4-6 (1.8x)</div>
+    <div class="duel-card" onclick="playQuick('DRAGON')">🐉<br>DRAGON (1.8x)</div>
+    <div class="duel-card" onclick="playQuick('TIGER')">🐅<br>TIGER (1.8x)</div>
+  </div>
+  <div class="status-banner" id="coinMsg">Tap any card to play!</div>
+</div>
+
+<button class="sync-btn" onclick="syncToBot()">✅ Save & Sync Balance Back to Bot</button>
+
+<script>
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) { tg.expand(); tg.ready(); }
+
+  const params = new URLSearchParams(window.location.search);
+  const uid = params.get("uid") || "0";
+  const tok = params.get("tok") || "";
+  const urlBal = params.get("bal");
+  let bal = urlBal !== null ? parseFloat(urlBal) : parseFloat(localStorage.getItem("lv_bal_" + uid) || "0");
+  let bet = 1;
+  let rTarget = 2.0;
+  let jiliMode = "fg1";
+  let netProfit = 0;
+  let totalPlays = 0;
+
+  // Web Audio Synthesizer (Zero external files needed)
+  let audioCtx = null;
+  function beep(freq, dur, type="sine") {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch(e){}
+  }
+
+  function updateUI() {
+    bal = Math.max(0, Math.round(bal * 100) / 100);
+    document.getElementById("balDisplay").innerText = bal;
+    document.getElementById("betLabel1").innerText = bet;
+    document.getElementById("betLabel2").innerText = bet;
+    localStorage.setItem("lv_bal_" + uid, bal);
+  }
+  updateUI();
+
+  function setBet(val, el) {
+    bet = val;
+    document.querySelectorAll(".bet-btn").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+    beep(520, 0.08);
+    updateUI();
+  }
+
+  function setTarget(t, el) {
+    rTarget = t;
+    document.querySelectorAll(".target-row .t-btn").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+    beep(600, 0.08);
+  }
+
+  function switchGame(mode, el) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById("view-jili").style.display = "none";
+    document.getElementById("view-rocket").style.display = "none";
+    document.getElementById("view-mines").style.display = "none";
+    document.getElementById("view-coin").style.display = "none";
+
+    if (mode.startsWith("fg")) {
+      jiliMode = mode;
+      document.getElementById("view-jili").style.display = "block";
+      const titles = {
+        fg1: ["🦅 JILI FORTUNE GEMS 1", "Classic Garuda 3x3 + Multiplier Wheel (1.8x - 3x)"],
+        fg2: ["👑 JILI FORTUNE GEMS 2", "Lucky Wheel Edition + Bonus Multiplier (1.8x - 5x)"],
+        fg3: ["🔥 JILI FORTUNE GEMS 3", "Split Symbol Mega Edition (1.8x - 5x)"]
+      };
+      document.getElementById("jiliTitle").innerText = titles[mode][0];
+      document.getElementById("jiliSub").innerText = titles[mode][1];
+    } else if (mode === "rocket") {
+      document.getElementById("view-rocket").style.display = "block";
+    } else if (mode === "mines") {
+      document.getElementById("view-mines").style.display = "block";
+      renderMines();
+    } else if (mode === "coin") {
+      document.getElementById("view-coin").style.display = "block";
+    }
+    beep(440, 0.07);
+  }
+
+  // Exact House-Edge Risk Engine matching your bot rules
+  function checkWin(mult) {
+    totalPlays++;
+    const isAllIn = (bet >= bal - 0.01) && (bal > 4);
+    let winRate = 44;
+    if (isAllIn) winRate = 6; // Max 7% on all-in
+    else if (bet > 4) winRate = 11; // 10-12% on >4 pts bet
+    else if (netProfit >= 8 || totalPlays >= 15) winRate = 12;
+    else if (mult >= 3) winRate = 22;
+    return (Math.random() * 100) <= winRate;
+  }
+
+  const symbolsFG1 = ["🦅", "💎", "🔴", "🟢", "🔵", "👑"];
+  const symbolsFG2 = ["👑", "💰", "💎", "🃏", "🍀", "⚡"];
+  const symbolsFG3 = ["🔥2x", "🦅3x", "💎", "7️⃣", "👑", "🌟"];
+
+  function playJili() {
+    if (bal < bet) { alert("Insufficient Points!"); return; }
+    const btn = document.getElementById("spinBtn");
+    btn.disabled = true;
+    const pool = jiliMode === "fg1" ? symbolsFG1 : (jiliMode === "fg2" ? symbolsFG2 : symbolsFG3);
+    const cells = document.querySelectorAll(".gem-cell");
+    cells.forEach(c => { c.classList.remove("win-glow"); c.classList.add("spin-anim"); });
+
+    let ticks = 0;
+    const spinIv = setInterval(() => {
+      ticks++;
+      beep(250 + (ticks * 25), 0.04, "triangle");
+      cells.forEach(c => c.innerText = pool[Math.floor(Math.random() * pool.length)]);
+      if (ticks >= 12) {
+        clearInterval(spinIv);
+        cells.forEach(c => c.classList.remove("spin-anim"));
+        const multChoices = jiliMode === "fg1" ? [1.8, 2.0, 3.0] : (jiliMode === "fg2" ? [1.8, 2.5, 5.0] : [1.8, 3.0, 5.0]);
+        const chosenMult = multChoices[Math.floor(Math.random() * multChoices.length)];
+        const won = checkWin(chosenMult);
+
+        if (won) {
+          const winSym = pool[0];
+          [1, 4, 7].forEach(idx => { cells[idx].innerText = winSym; cells[idx].classList.add("win-glow"); });
+          document.getElementById("mMid").innerText = chosenMult + "x";
+          const payout = Math.round(bet * chosenMult * 100) / 100;
+          const profit = Math.round((payout - bet) * 100) / 100;
+          bal += profit; netProfit += profit;
+          document.getElementById("jiliMsg").innerHTML = `🎉 <span style="color:#00e676">BIG WIN! +${payout} Pts (${chosenMult}x)</span>`;
+          beep(880, 0.25);
+        } else {
+          cells[1].innerText = pool[0];
+          cells[4].innerText = pool[1];
+          cells[7].innerText = pool[2];
+          document.getElementById("mMid").innerText = "1.8x";
+          bal -= bet; netProfit -= bet;
+          document.getElementById("jiliMsg").innerHTML = `💥 <span style="color:#ff2e63">No Match! -${bet} Pts</span>`;
+          beep(160, 0.2, "sawtooth");
+        }
+        updateUI();
+        btn.disabled = false;
+      }
+    }, 70);
+  }
+
+  function playRocket(isFree) {
+    if (!isFree && bal < bet) { alert("Insufficient Points!"); return; }
+    const btn = document.getElementById("launchBtn");
+    btn.disabled = true;
+    const rx = document.getElementById("rocketX");
+    const ship = document.getElementById("rocketShip");
+    rx.classList.remove("crashed");
+
+    let stopX = 1.97;
+    let won = false;
+
+    if (isFree) {
+      stopX = Math.random() < 0.45 ? (15.2 + Math.random() * 7.5) : (1.5 + Math.random() * 4.5);
+      stopX = Math.round(stopX * 100) / 100;
+    } else {
+      won = checkWin(rTarget);
+      if (won) {
+        stopX = Math.round((rTarget + 0.25 + Math.random() * 1.8) * 100) / 100;
+      } else {
+        if (rTarget === 2.0) stopX = [1.97, 1.96, 1.98][Math.floor(Math.random()*3)];
+        else if (rTarget === 3.0) stopX = [2.86, 2.84, 2.89][Math.floor(Math.random()*3)];
+        else if (rTarget === 1.5) stopX = 1.47;
+        else stopX = Math.round((rTarget - 0.14) * 100) / 100;
+      }
+    }
+
+    let cur = 1.00;
+    const flyIv = setInterval(() => {
+      cur = Math.round((cur + (cur > 5 ? 0.35 : 0.07)) * 100) / 100;
+      rx.innerText = cur.toFixed(2) + "x";
+      const move = Math.min(180, (cur - 1) * 45);
+      ship.style.transform = `translate(${move}px, -${move * 0.65}px)`;
+      beep(300 + cur * 40, 0.03);
+
+      if (cur >= stopX) {
+        clearInterval(flyIv);
+        rx.innerText = stopX.toFixed(2) + "x";
+        if (isFree) {
+          rx.classList.add("crashed");
+          document.getElementById("rocketMsg").innerText = `👀 Free Flight crashed at ${stopX}x!`;
+        } else if (won) {
+          const payout = Math.round(bet * rTarget * 100) / 100;
+          const profit = Math.round((payout - bet) * 100) / 100;
+          bal += profit; netProfit += profit;
+          document.getElementById("rocketMsg").innerHTML = `🚀 <span style="color:#00e676">CASHED OUT AT ${rTarget}x! (+${payout} Pts)</span>`;
+          beep(920, 0.25);
+        } else {
+          rx.classList.add("crashed");
+          bal -= bet; netProfit -= bet;
+          document.getElementById("rocketMsg").innerHTML = `💥 <span style="color:#ff2e63">CRASHED AT ${stopX}x! (Target ${rTarget}x) -${bet} Pts</span>`;
+          beep(140, 0.25, "sawtooth");
+        }
+        updateUI();
+        setTimeout(() => { ship.style.transform = "translate(0,0)"; btn.disabled = false; }, 900);
+      }
+    }, 55);
+  }
+
+  function renderMines() {
+    const grid = document.getElementById("minesGrid");
+    grid.innerHTML = "";
+    for (let i = 0; i < 9; i++) {
+      const d = document.createElement("div");
+      d.className = "mine-tile";
+      d.innerText = "❓";
+      d.onclick = () => {
+        if (bal < bet) { alert("Insufficient Points!"); return; }
+        const won = checkWin(1.5);
+        if (won) {
+          d.innerText = "💎"; d.style.borderColor = "#00e676";
+          const payout = Math.round(bet * 1.5 * 100) / 100;
+          const profit = Math.round((payout - bet) * 100) / 100;
+          bal += profit; netProfit += profit;
+          document.getElementById("minesMsg").innerHTML = `💎 <span style="color:#00e676">Safe Gem! +${payout} Pts</span>`;
+          beep(820, 0.2);
+        } else {
+          d.innerText = "💣"; d.style.borderColor = "#ff2e63";
+          bal -= bet; netProfit -= bet;
+          document.getElementById("minesMsg").innerHTML = `💣 <span style="color:#ff2e63">BOOM! -${bet} Pts</span>`;
+          beep(150, 0.25, "sawtooth");
+        }
+        updateUI();
+        setTimeout(renderMines, 900);
+      };
+      grid.appendChild(d);
+    }
+  }
+
+  function playQuick(choice) {
+    if (bal < bet) { alert("Insufficient Points!"); return; }
+    const won = checkWin(1.8);
+    if (won) {
+      const payout = Math.round(bet * 1.8 * 100) / 100;
+      const profit = Math.round((payout - bet) * 100) / 100;
+      bal += profit; netProfit += profit;
+      document.getElementById("coinMsg").innerHTML = `🎉 <span style="color:#00e676">${choice} WON! +${payout} Pts</span>`;
+      beep(860, 0.22);
+    } else {
+      bal -= bet; netProfit -= bet;
+      document.getElementById("coinMsg").innerHTML = `💥 <span style="color:#ff2e63">${choice} LOST! -${bet} Pts</span>`;
+      beep(150, 0.22, "sawtooth");
+    }
+    updateUI();
+  }
+
+  function syncToBot() {
+    if (tg && uid !== "0" && tok) {
+      tg.sendData(`LVSYNC|${uid}|${bal}|${tok}`);
+    } else {
+      alert("Local Test Balance: " + bal + " Pts. Bot ke andar se open karne par seedha wallet sync hoga!");
+    }
+  }
+</script>
+</body>
+</html>
