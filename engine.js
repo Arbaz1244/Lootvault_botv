@@ -1,26 +1,60 @@
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) { tg.expand(); tg.ready(); }
 
+const FB_URL = "https://lootvault-79bad-default-rtdb.firebaseio.com";
 const params = new URLSearchParams(window.location.search);
 const uid = params.get("uid") || "0";
 const tok = params.get("tok") || "";
-const urlBal = params.get("bal");
+const urlBal = parseFloat(params.get("bal") || "0");
 
-// Anti-X-Close Ledger: Tracks balance per session token so closing X cannot restore lost points
-const sessionKey = `lv_sess_${uid}_${tok}`;
-const savedSess = localStorage.getItem(sessionKey);
-let bal = 0;
-
-if (savedSess !== null) {
-  bal = parseFloat(savedSess);
-} else if (urlBal !== null) {
-  bal = parseFloat(urlBal);
-  localStorage.setItem(sessionKey, bal);
-}
-
+let bal = urlBal;
 let bet = 1;
 let netProfit = 0;
 let totalPlays = 0;
+
+// Load Live Balance from Firebase immediately on open
+async function initLiveBalance() {
+  if (uid === "0") return;
+  try {
+    const res = await fetch(`${FB_URL}/users/${uid}/bal.json`);
+    const fbBal = await res.json();
+    if (fbBal !== null && !isNaN(fbBal)) {
+      bal = Math.max(0, Math.round(parseFloat(fbBal) * 100) / 100);
+    } else {
+      await fetch(`${FB_URL}/users/${uid}/bal.json`, {
+        method: "PUT",
+        body: JSON.stringify(bal)
+      });
+    }
+    document.getElementById("balDisplay").innerText = bal;
+  } catch (e) {
+    document.getElementById("balDisplay").innerText = bal;
+  }
+}
+
+// Instant Real-Time Sync + Transaction History Logger (No Save Button Needed)
+async function syncLiveAction(newVal, logEntry) {
+  bal = Math.max(0, Math.round(newVal * 100) / 100);
+  document.getElementById("balDisplay").innerText = bal;
+  if (uid === "0") return;
+
+  try {
+    await fetch(`${FB_URL}/users/${uid}/bal.json`, {
+      method: "PUT",
+      body: JSON.stringify(bal)
+    });
+
+    if (logEntry) {
+      const hRes = await fetch(`${FB_URL}/users/${uid}/history.json`);
+      const oldHist = (await hRes.json()) || "";
+      const updatedHist = (`• ${logEntry} (Bal: ${bal})\n` + oldHist).trim().slice(0, 3500);
+      await fetch(`${FB_URL}/users/${uid}/history.json`, {
+        method: "PUT",
+        body: JSON.stringify(updatedHist)
+      });
+    }
+  } catch (e) {}
+}
 
 let audioCtx = null;
 function beep(freq, dur, type = "sine") {
@@ -36,20 +70,15 @@ function beep(freq, dur, type = "sine") {
   } catch (e) {}
 }
 
-function updateBal(newVal) {
-  bal = Math.max(0, Math.round(newVal * 100) / 100);
-  localStorage.setItem(sessionKey, bal);
-  document.getElementById("balDisplay").innerText = bal;
-}
-
 function updateBetLabels() {
   ["betLbl1", "betLbl2", "betLbl3", "betLbl4"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerText = bet;
   });
 }
-updateBal(bal);
+document.getElementById("balDisplay").innerText = bal;
 updateBetLabels();
+initLiveBalance();
 
 function selectPreset(val, el) {
   bet = val;
@@ -90,7 +119,7 @@ function rollOutcome(mult) {
   return (Math.random() * 100) <= winRate;
 }
 
-/* 1. JILI FORTUNE GEMS (WITH SPINNING 4TH MULTIPLIER WHEEL) */
+/* 1. JILI FORTUNE GEMS */
 const gemsPool = ["🦅", "💎", "🔴", "🟢", "🔵", "👑", "🍀"];
 const multPool = ["1x", "1.5x", "1.8x", "2x", "3x", "5x", "10x", "15x"];
 
@@ -99,8 +128,9 @@ function playFortuneGems() {
   const btn = document.getElementById("spinBtn");
   btn.disabled = true;
 
-  updateBal(bal - bet);
-  netProfit -= bet;
+  const curBet = bet;
+  syncLiveAction(bal - curBet, `🦅 Fortune Gems Bet: -${curBet} Pts`);
+  netProfit -= curBet;
 
   const cells = document.querySelectorAll(".gem-cell");
   const mBoxes = [document.getElementById("mTop"), document.getElementById("mMid"), document.getElementById("mBot")];
@@ -130,8 +160,8 @@ function playFortuneGems() {
         winLine.forEach(i => { cells[i].innerText = sym; cells[i].classList.add("win-glow"); });
 
         document.getElementById("mMid").innerText = chosenMult + "x";
-        const payout = Math.round(bet * chosenMult * 100) / 100;
-        updateBal(bal + payout);
+        const payout = Math.round(curBet * chosenMult * 100) / 100;
+        syncLiveAction(bal + payout, `🎉 Fortune Gems Win (${chosenMult}x): +${payout} Pts`);
         netProfit += payout;
         document.getElementById("fgMsg").innerHTML = `🎉 <span style="color:#00e676">WIN! ${sym}×3 × ${chosenMult}x = +${payout} Pts</span>`;
         beep(880, 0.25);
@@ -139,7 +169,7 @@ function playFortuneGems() {
         const nonMatch = ["🔴", "🟢", "🔵", "💎", "👑", "🍀", "🔴", "💎", "🟢"];
         cells.forEach((c, idx) => c.innerText = nonMatch[idx]);
         document.getElementById("mMid").innerText = multPool[Math.floor(Math.random() * multPool.length)];
-        document.getElementById("fgMsg").innerHTML = `💥 <span style="color:#ff2e63">No Payline Match! -${bet} Pts</span>`;
+        document.getElementById("fgMsg").innerHTML = `💥 <span style="color:#ff2e63">No Payline Match! -${curBet} Pts</span>`;
         beep(160, 0.2, "sawtooth");
       }
       btn.disabled = false;
@@ -180,7 +210,7 @@ function handleRocketBtn() {
   if (rPhase === "FLYING" && activeBet > 0 && !cashedOutThisRound) {
     cashedOutThisRound = true;
     const payout = Math.round(activeBet * rCurX * 100) / 100;
-    updateBal(bal + payout);
+    syncLiveAction(bal + payout, `🚀 Rocket Crash Win (${rCurX.toFixed(2)}x): +${payout} Pts`);
     netProfit += payout;
     document.getElementById("rocketMsg").innerHTML = `🚀 <span style="color:#00e676">CASHED OUT AT ${rCurX.toFixed(2)}x! (+${payout} Pts)</span>`;
     beep(920, 0.25);
@@ -188,7 +218,7 @@ function handleRocketBtn() {
     return;
   }
   if (queuedBet > 0) {
-    updateBal(bal + queuedBet);
+    syncLiveAction(bal + queuedBet, `↩️ Rocket Bet Refund: +${queuedBet} Pts`);
     netProfit += queuedBet;
     queuedBet = 0;
     document.getElementById("rocketMsg").innerText = "Bet cancelled & refunded.";
@@ -196,9 +226,9 @@ function handleRocketBtn() {
     return;
   }
   if (bal < bet || bet <= 0) { alert("Insufficient Points!"); return; }
-  updateBal(bal - bet);
-  netProfit -= bet;
   queuedBet = bet;
+  syncLiveAction(bal - queuedBet, `🚀 Rocket Crash Bet: -${queuedBet} Pts`);
+  netProfit -= queuedBet;
   beep(540, 0.08);
   document.getElementById("rocketMsg").innerText = `✅ ${queuedBet} Pts Bet Locked for Takeoff!`;
   updateRocketBtnUI();
@@ -256,7 +286,7 @@ function startLiveRocketLoop() {
         if (activeBet > 0 && !cashedOutThisRound && rCurX >= autoCashTarget) {
           cashedOutThisRound = true;
           const payout = Math.round(activeBet * autoCashTarget * 100) / 100;
-          updateBal(bal + payout);
+          syncLiveAction(bal + payout, `🎯 Rocket Auto-Cashout (${autoCashTarget}x): +${payout} Pts`);
           netProfit += payout;
           document.getElementById("rocketMsg").innerHTML = `🎯 <span style="color:#00e676">AUTO CASHED OUT AT ${autoCashTarget}x! (+${payout} Pts)</span>`;
           beep(920, 0.25);
@@ -285,7 +315,7 @@ function startLiveRocketLoop() {
 }
 startLiveRocketLoop();
 
-/* 3. 3D SPINNING COIN FLIP */
+/* 3. 3D ROYAL COIN FLIP */
 function flipCoin(choice) {
   if (bal < bet || bet <= 0) { alert("Insufficient Points!"); return; }
   const b1 = document.getElementById("btnHeads");
@@ -293,8 +323,9 @@ function flipCoin(choice) {
   const coin = document.getElementById("coin3D");
   b1.disabled = true; b2.disabled = true;
 
-  updateBal(bal - bet);
-  netProfit -= bet;
+  const curBet = bet;
+  syncLiveAction(bal - curBet, `🪙 Coin Flip (${choice}) Bet: -${curBet} Pts`);
+  netProfit -= curBet;
   coin.classList.add("coin-flipping");
 
   let ticks = 0;
@@ -314,13 +345,13 @@ function flipCoin(choice) {
       document.getElementById("coinText").innerText = landed;
 
       if (won) {
-        const payout = Math.round(bet * 1.8 * 100) / 100;
-        updateBal(bal + payout);
+        const payout = Math.round(curBet * 1.8 * 100) / 100;
+        syncLiveAction(bal + payout, `🎉 Coin Flip Win (${landed}): +${payout} Pts`);
         netProfit += payout;
         document.getElementById("coinMsg").innerHTML = `🎉 <span style="color:#00e676">IT'S ${landed}! WON +${payout} Pts</span>`;
         beep(880, 0.25);
       } else {
-        document.getElementById("coinMsg").innerHTML = `💥 <span style="color:#ff1e42">IT'S ${landed}! LOST -${bet} Pts</span>`;
+        document.getElementById("coinMsg").innerHTML = `💥 <span style="color:#ff1e42">IT'S ${landed}! LOST -${curBet} Pts</span>`;
         beep(150, 0.25, "sawtooth");
       }
       b1.disabled = false; b2.disabled = false;
@@ -329,10 +360,5 @@ function flipCoin(choice) {
 }
 
 function syncAndClose() {
-  localStorage.removeItem(sessionKey);
-  if (tg && uid !== "0" && tok) {
-    tg.sendData(`LVSYNC|${uid}|${bal}|${tok}`);
-  } else {
-    alert("Updated Balance: " + bal + " Pts");
-  }
+  if (tg) tg.close();
 }
