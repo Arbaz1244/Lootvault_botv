@@ -7,7 +7,7 @@ const uid = params.get("uid") || "0";
 const tok = params.get("tok") || "";
 const urlBal = params.get("bal");
 
-// Plug & Play Future Games Registry (Naya game add karne ke liye bas yahan view ID add karein)
+// Plug & Play Future Games Registry
 const GAME_VIEWS = {
   fg: "view-fg",
   rocket: "view-rocket",
@@ -32,53 +32,13 @@ fetch(`${FB}/config/winrate.json`)
   })
   .catch(() => {});
 
-// Anti-X-Close Session Ledger + Live Firebase Wallet Sync
-const sessionKey = `lv_sess_${uid}_${tok}`;
-const savedSess = localStorage.getItem(sessionKey);
-let bal = 0;
-
-if (savedSess !== null) {
-  bal = parseFloat(savedSess);
-} else if (urlBal !== null) {
-  bal = parseFloat(urlBal);
-  localStorage.setItem(sessionKey, bal);
-}
-
+// 100% Live Firebase Wallet Sync (No stale localStorage overwrite!)
+let bal = urlBal !== null ? Math.max(0, Math.round(parseFloat(urlBal) * 100) / 100) : 0;
 let fbHistoryCache = "";
-if (uid !== "0") {
-  fetch(`${FB}/users/${uid}.json`)
-    .then(r => r.json())
-    .then(data => {
-      if (savedSess === null && data && data.bal !== undefined && data.bal !== null) {
-        bal = Math.max(0, Math.round(parseFloat(data.bal) * 100) / 100);
-        localStorage.setItem(sessionKey, bal);
-        document.getElementById("balDisplay").innerText = bal;
-      }
-      if (data && data.history) {
-        fbHistoryCache = String(data.history);
-      }
-    })
-    .catch(() => {});
-}
-
 let bet = 1;
 let netProfit = 0;
 let totalPlays = 0;
 let consecutiveLosses = 0;
-
-let audioCtx = null;
-function beep(freq, dur, type = "sine") {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.07, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime + dur);
-  } catch (e) {}
-}
 
 function pushBalanceToFirebase(newBal) {
   if (uid === "0") return;
@@ -101,11 +61,41 @@ function logGameHist(entry) {
 
 function updateBal(newVal, syncCloud = true) {
   bal = Math.max(0, Math.round(newVal * 100) / 100);
-  localStorage.setItem(sessionKey, bal);
-  document.getElementById("balDisplay").innerText = bal;
+  const el = document.getElementById("balDisplay");
+  if (el) el.innerText = bal;
   if (syncCloud) pushBalanceToFirebase(bal);
 }
 
+// Load latest exact balance from Firebase on open
+if (uid !== "0") {
+  fetch(`${FB}/users/${uid}.json`)
+    .then(r => r.json())
+    .then(data => {
+      if (data && data.bal !== undefined && data.bal !== null) {
+        updateBal(parseFloat(data.bal), false);
+      } else if (urlBal !== null) {
+        pushBalanceToFirebase(bal);
+      }
+      if (data && data.history) {
+        fbHistoryCache = String(data.history);
+      }
+    })
+    .catch(() => {});
+}
+
+let audioCtx = null;
+function beep(freq, dur, type = "sine") {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.07, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
 function updateBetLabels() {
   ["betLbl1", "betLbl2", "betLbl3", "betLbl4", "betLbl5"].forEach(id => {
     const el = document.getElementById(id);
@@ -147,7 +137,7 @@ function switchTab(tab, el) {
   beep(450, 0.06);
 }
 
-// Strong House-Edge + Target Multiplier Risk Engine
+// Smart House-Edge + Target Multiplier Risk Engine
 function rollOutcome(gameType, mult) {
   totalPlays++;
   const isAllIn = (bet >= bal - 0.01) && (bal > 4);
@@ -236,14 +226,14 @@ function playFortuneGems() {
       btn.disabled = false;
     }
   }, 75);
-}
+      }
 /* 2. CONTINUOUS LIVE ROCKET CRASH (MANUAL DEFAULT + OPTIONAL AUTO-CASHOUT) */
 let rPhase = "WAIT";
 let rCurX = 1.00;
 let rCrashPoint = 2.00;
 let activeBet = 0;
 let queuedBet = 0;
-let autoCashTarget = 0; // 0 = Manual Mode by default! Sirf user set karega tabhi auto-cashout hoga
+let autoCashTarget = 0; // 0 = Manual Mode by default
 let cashedOutThisRound = false;
 let recentCrashes = ["2.41x", "1.34x", "4.78x", "1.82x", "9.67x"];
 
@@ -355,7 +345,6 @@ function generateNaturalCrashPoint(hasBet) {
     return Math.round((10.0 + Math.random() * 6.5) * 100) / 100;
   }
 
-  // Agar user ne Auto-Cashout OFF (0) rakha hai toh realistic 2.2x risk curve use hogi
   const targetForRisk = autoCashTarget >= 1.1 ? autoCashTarget : 2.2;
   const won = rollOutcome("rocket", targetForRisk);
 
@@ -376,7 +365,6 @@ function generateNaturalCrashPoint(hasBet) {
     return Math.round((targetForRisk + bonus) * 100) / 100;
   }
 }
-
 function handleRocketBtn() {
   if (rPhase === "FLYING" && activeBet > 0 && !cashedOutThisRound) {
     cashedOutThisRound = true;
@@ -458,7 +446,6 @@ function startLiveRocketLoop() {
         const move = Math.min(185, (rCurX - 1) * 42);
         ship.style.transform = `translate(${move}px, -${move * 0.62}px)`;
 
-        // Sirf tabhi auto-cashout hoga jab user ne khud autoCashTarget >= 1.1 set kiya ho!
         if (activeBet > 0 && !cashedOutThisRound && autoCashTarget >= 1.1 && rCurX >= autoCashTarget) {
           cashedOutThisRound = true;
           const payout = Math.round(activeBet * autoCashTarget * 100) / 100;
@@ -546,7 +533,6 @@ function flipCoin(choice) {
 }
 
 function syncAndClose() {
-  localStorage.removeItem(sessionKey);
   pushBalanceToFirebase(bal);
   if (tg && uid !== "0" && tok) {
     tg.sendData(`LVSYNC|${uid}|${bal}|${tok}`);
