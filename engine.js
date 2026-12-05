@@ -32,7 +32,7 @@ fetch(`${FB}/config/winrate.json`)
   })
   .catch(() => {});
 
-// 100% Live Firebase Wallet Sync (No stale localStorage overwrite!)
+// 100% Live Firebase Wallet Sync (Bot URL balance gets top priority)
 let bal = urlBal !== null ? Math.max(0, Math.round(parseFloat(urlBal) * 100) / 100) : 0;
 let fbHistoryCache = "";
 let bet = 1;
@@ -66,19 +66,22 @@ function updateBal(newVal, syncCloud = true) {
   if (syncCloud) pushBalanceToFirebase(bal);
 }
 
-// Load latest exact balance from Firebase on open
+// Always trust the fresh balance sent by Bot URL first, then sync to Firebase
 if (uid !== "0") {
-  fetch(`${FB}/users/${uid}.json`)
+  if (urlBal !== null && !isNaN(parseFloat(urlBal))) {
+    updateBal(parseFloat(urlBal), true);
+  } else {
+    fetch(`${FB}/users/${uid}/bal.json`)
+      .then(r => r.json())
+      .then(b => {
+        if (b !== null && !isNaN(parseFloat(b))) updateBal(parseFloat(b), false);
+      })
+      .catch(() => {});
+  }
+  fetch(`${FB}/users/${uid}/history.json`)
     .then(r => r.json())
-    .then(data => {
-      if (data && data.bal !== undefined && data.bal !== null) {
-        updateBal(parseFloat(data.bal), false);
-      } else if (urlBal !== null) {
-        pushBalanceToFirebase(bal);
-      }
-      if (data && data.history) {
-        fbHistoryCache = String(data.history);
-      }
+    .then(h => {
+      if (h) fbHistoryCache = String(h);
     })
     .catch(() => {});
 }
@@ -226,7 +229,7 @@ function playFortuneGems() {
       btn.disabled = false;
     }
   }, 75);
-      }
+}
 /* 2. CONTINUOUS LIVE ROCKET CRASH (MANUAL DEFAULT + OPTIONAL AUTO-CASHOUT) */
 let rPhase = "WAIT";
 let rCurX = 1.00;
