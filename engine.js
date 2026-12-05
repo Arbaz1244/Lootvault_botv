@@ -32,13 +32,17 @@ fetch(`${FB}/config/winrate.json`)
   })
   .catch(() => {});
 
-// 100% Live Firebase Wallet Sync (Bot URL balance gets top priority)
+// 100% Live Firebase Wallet Sync & 10-Strategy Session Telemetry
 let bal = urlBal !== null ? Math.max(0, Math.round(parseFloat(urlBal) * 100) / 100) : 0;
 let fbHistoryCache = "";
 let bet = 1;
 let netProfit = 0;
 let totalPlays = 0;
 let consecutiveLosses = 0;
+let consecutiveWins = 0;
+let earlyCashoutStreak = 0;
+let lastCoinChoice = "";
+let sameCoinStreak = 0;
 
 function pushBalanceToFirebase(newBal) {
   if (uid === "0") return;
@@ -66,7 +70,6 @@ function updateBal(newVal, syncCloud = true) {
   if (syncCloud) pushBalanceToFirebase(bal);
 }
 
-// Always trust the fresh balance sent by Bot URL first, then sync to Firebase
 if (uid !== "0") {
   if (urlBal !== null && !isNaN(parseFloat(urlBal))) {
     updateBal(parseFloat(urlBal), true);
@@ -99,6 +102,7 @@ function beep(freq, dur, type = "sine") {
     o.start(); o.stop(audioCtx.currentTime + dur);
   } catch (e) {}
 }
+
 function updateBetLabels() {
   ["betLbl1", "betLbl2", "betLbl3", "betLbl4", "betLbl5"].forEach(id => {
     const el = document.getElementById(id);
@@ -139,40 +143,69 @@ function switchTab(tab, el) {
   });
   beep(450, 0.06);
 }
-
-// Smart House-Edge + Target Multiplier Risk Engine
-function rollOutcome(gameType, mult) {
+// 10-Strategy Universal House-Edge & Long-Session Decay Engine
+function rollOutcome(gameType, mult, currentBetAmt = bet) {
   totalPlays++;
-  const isAllIn = (bet >= bal - 0.01) && (bal > 4);
+  const isAllIn = (currentBetAmt >= bal - 0.01) && (bal > 3.5);
   let baseRate = cfgRates[gameType] !== undefined ? cfgRates[gameType] : 42;
-  const effectiveMult = mult > 0 ? mult : 2.2;
+  const effectiveMult = mult > 0 ? mult : 2.0;
 
+  // Strategy 1: Multiplier Risk Scaling
   if (gameType === "rocket") {
-    if (effectiveMult <= 1.5) baseRate = Math.min(62, baseRate + 14);
-    else if (effectiveMult <= 2.2) baseRate = baseRate;
-    else if (effectiveMult <= 3.5) baseRate = Math.round(baseRate * 0.62);
-    else if (effectiveMult <= 5.5) baseRate = Math.round(baseRate * 0.45);
-    else if (effectiveMult <= 8.0) baseRate = Math.round(baseRate * 0.28);
-    else baseRate = Math.max(8, Math.round(baseRate * 0.22));
-  } else if (effectiveMult >= 3) {
-    baseRate = Math.round(baseRate * 0.55);
+    if (effectiveMult <= 1.45) baseRate = Math.min(50, baseRate + 6);
+    else if (effectiveMult <= 2.1) baseRate = baseRate;
+    else if (effectiveMult <= 3.5) baseRate = Math.round(baseRate * 0.55);
+    else if (effectiveMult <= 5.5) baseRate = Math.round(baseRate * 0.35);
+    else baseRate = Math.max(6, Math.round(baseRate * 0.18));
+  } else if (effectiveMult >= 3.0) {
+    baseRate = Math.round(baseRate * 0.45);
+  } else if (effectiveMult >= 2.0) {
+    baseRate = Math.round(baseRate * 0.78);
   }
 
   let winRate = baseRate;
-  if (consecutiveLosses >= 4 && bet <= 3 && effectiveMult <= 2.5 && !isAllIn) {
-    winRate = Math.max(winRate, 68);
+
+  // Strategy 2: First-2-Round Hook (Bait early confidence on small bets)
+  if (totalPlays <= 2 && currentBetAmt <= 2 && effectiveMult <= 2.2 && !isAllIn) {
+    winRate = Math.max(winRate, 70);
   }
-  if (isAllIn) winRate = Math.min(7, winRate);
-  else if (bet > 4) winRate = Math.min(12, winRate);
-  else if (netProfit >= 12 || totalPlays >= 18) winRate = Math.min(15, winRate);
+
+  // Strategy 3: Win-Streak Breaker (2-3 wins ke baad turant tight)
+  if (consecutiveWins >= 3) winRate = 3;
+  else if (consecutiveWins === 2) winRate = Math.min(14, Math.round(winRate * 0.30));
+
+  // Strategy 4: Pity Micro-Win (4 lagatar loss ke baad chhoti bet par 1 win taaki khelta rahe)
+  if (consecutiveLosses >= 4 && currentBetAmt <= 2.5 && effectiveMult <= 2.0 && !isAllIn && consecutiveWins === 0 && totalPlays < 18) {
+    winRate = Math.max(winRate, 60);
+  }
+
+  // Strategy 5: Redeem Threshold Wall (8.5+ Pts ya 18+ Pts redeem target ke paas wall)
+  if ((bal >= 8.2 && bal < 10.5) || (bal >= 17.5 && bal < 21.0)) {
+    winRate = Math.min(winRate, 15);
+  }
+
+  // Strategy 6: High-Bet & All-In Crush
+  if (isAllIn) winRate = Math.min(5, winRate);
+  else if (currentBetAmt >= 4) winRate = Math.min(10, winRate);
+  else if (currentBetAmt >= 2.5) winRate = Math.min(22, winRate);
+
+  // Strategy 7: Long-Session Decay (Long time khelne par 100% house profit lock)
+  if (netProfit >= 6 || totalPlays >= 15) {
+    const decayCap = totalPlays >= 25 ? 8 : 13;
+    winRate = Math.min(decayCap, winRate);
+  }
 
   const won = (Math.random() * 100) <= winRate;
-  if (won) consecutiveLosses = 0;
-  else consecutiveLosses++;
+  if (won) {
+    consecutiveLosses = 0;
+  } else {
+    consecutiveLosses++;
+    consecutiveWins = 0;
+  }
   return won;
 }
 
-/* 1. JILI FORTUNE GEMS */
+/* 1. JILI FORTUNE GEMS (WITH NEAR-MISS TEASER PSYCHOLOGY) */
 const gemsPool = ["🦅", "💎", "🔴", "🟢", "🔵", "👑", "🍀"];
 const multPool = ["1x", "1.5x", "1.8x", "2x", "3x", "5x", "10x", "15x"];
 
@@ -201,11 +234,13 @@ function playFortuneGems() {
       cells.forEach(c => c.classList.remove("spin-blur"));
       mBoxes.forEach(m => m.classList.remove("spin-blur"));
 
-      const winMults = [1.5, 1.8, 2.0, 3.0, 5.0];
+      // Long session mein chhote multipliers hi khulenge
+      const winMults = (totalPlays >= 12 || bet >= 3) ? [1.5, 1.5, 1.8, 2.0] : [1.5, 1.8, 2.0, 3.0, 5.0];
       const chosenMult = winMults[Math.floor(Math.random() * winMults.length)];
-      const won = rollOutcome("fg", chosenMult);
+      const won = rollOutcome("fg", chosenMult, bet);
 
       if (won) {
+        consecutiveWins++;
         const sym = gemsPool[Math.floor(Math.random() * 4)];
         const lines = [[0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
         const winLine = lines[Math.floor(Math.random() * lines.length)];
@@ -219,10 +254,12 @@ function playFortuneGems() {
         logGameHist(`- [Fortune Gems] Bet ${bet} -> Won +${payout} Pts (${chosenMult}x) | Bal: ${bal}`);
         beep(880, 0.25);
       } else {
-        const nonMatch = ["🔴", "🟢", "🔵", "💎", "👑", "🍀", "🔴", "💎", "🟢"];
-        cells.forEach((c, idx) => c.innerText = nonMatch[idx]);
-        document.getElementById("mMid").innerText = multPool[Math.floor(Math.random() * multPool.length)];
-        document.getElementById("fgMsg").innerHTML = `💥 <span style="color:#ff2e63">No Payline Match! -${bet} Pts</span>`;
+        consecutiveWins = 0;
+        // Strategy 8: Near-Miss Teaser (2 matching Crown/Diamond + 5x/10x dikhao taaki lage 1 symbol se miss hua!)
+        const teaserBoard = ["👑", "💎", "🔴", "👑", "🔵", "🟢", "🍀", "💎", "🔵"];
+        cells.forEach((c, idx) => c.innerText = teaserBoard[idx]);
+        document.getElementById("mMid").innerText = Math.random() < 0.5 ? "5x" : "10x";
+        document.getElementById("fgMsg").innerHTML = `😱 <span style="color:#ff2e63">So Close! 1 Gem Missed! -${bet} Pts</span>`;
         logGameHist(`- [Fortune Gems] Bet ${bet} -> Lost -${bet} Pts | Bal: ${bal}`);
         beep(160, 0.2, "sawtooth");
       }
@@ -230,7 +267,7 @@ function playFortuneGems() {
     }
   }, 75);
 }
-/* 2. CONTINUOUS LIVE ROCKET CRASH (MANUAL DEFAULT + OPTIONAL AUTO-CASHOUT) */
+/* 2. CONTINUOUS LIVE ROCKET CRASH (CLICK-TRAP + ANTI-SCALP ENGINE) */
 let rPhase = "WAIT";
 let rCurX = 1.00;
 let rCrashPoint = 2.00;
@@ -238,6 +275,7 @@ let activeBet = 0;
 let queuedBet = 0;
 let autoCashTarget = 0; // 0 = Manual Mode by default
 let cashedOutThisRound = false;
+let clickBlastTrap = false;
 let recentCrashes = ["2.41x", "1.34x", "4.78x", "1.82x", "9.67x"];
 
 function initRocketSocialUI() {
@@ -340,37 +378,65 @@ function setAutoCash() {
 }
 
 function generateNaturalCrashPoint(hasBet) {
+  clickBlastTrap = false;
+
+  // Jab user ne bet nahi lagayi ho tab high multipliers dikhao (FOMO ke liye)
   if (!hasBet) {
     const r = Math.random();
-    if (r < 0.36) return Math.round((1.08 + Math.random() * 0.75) * 100) / 100;
-    if (r < 0.72) return Math.round((1.85 + Math.random() * 2.95) * 100) / 100;
-    if (r < 0.92) return Math.round((4.80 + Math.random() * 5.00) * 100) / 100;
+    if (r < 0.34) return Math.round((1.06 + Math.random() * 0.65) * 100) / 100;
+    if (r < 0.70) return Math.round((1.75 + Math.random() * 2.95) * 100) / 100;
+    if (r < 0.91) return Math.round((4.70 + Math.random() * 5.20) * 100) / 100;
     return Math.round((10.0 + Math.random() * 6.5) * 100) / 100;
   }
 
-  const targetForRisk = autoCashTarget >= 1.1 ? autoCashTarget : 2.2;
-  const won = rollOutcome("rocket", targetForRisk);
+  const isManual = autoCashTarget < 1.1;
+
+  // Strategy 9: Click-Blast Trap & Anti-Scalp Trap (2-3 win ya 1.33x scalping ke baad click karte hi blast!)
+  if (consecutiveWins >= 2 || earlyCashoutStreak >= 2 || activeBet >= 3.5) {
+    const trapProb = (consecutiveWins >= 3 || earlyCashoutStreak >= 2) ? 0.94 : 0.78;
+    if (Math.random() < trapProb) {
+      consecutiveLosses++;
+      if (isManual) {
+        clickBlastTrap = true;
+        return Math.round((1.48 + Math.random() * 0.75) * 100) / 100;
+      } else {
+        return Math.max(1.02, Math.round((autoCashTarget - 0.02) * 100) / 100);
+      }
+    }
+  }
+
+  const targetForRisk = isManual ? 1.90 : autoCashTarget;
+  const won = rollOutcome("rocket", targetForRisk, activeBet);
 
   if (!won) {
-    if (targetForRisk <= 1.5) {
-      return Math.round((1.04 + Math.random() * (targetForRisk - 1.06)) * 100) / 100;
-    }
-    const r = Math.random();
-    if (r < 0.45) {
-      return Math.round((1.10 + Math.random() * Math.min(0.55, targetForRisk - 1.15)) * 100) / 100;
+    if (Math.random() < 0.72 || targetForRisk <= 1.45) {
+      return Math.round((1.01 + Math.random() * 0.16) * 100) / 100; // 1.01x - 1.17x instant crash
     } else {
-      const lowBound = Math.max(1.25, targetForRisk * 0.65);
-      const highBound = Math.max(lowBound + 0.05, targetForRisk - 0.05);
+      const lowBound = 1.12;
+      const highBound = Math.max(1.18, targetForRisk - 0.05);
       return Math.round((lowBound + Math.random() * (highBound - lowBound)) * 100) / 100;
     }
   } else {
-    const bonus = Math.random() < 0.7 ? (0.25 + Math.random() * 1.85) : (1.8 + Math.random() * 5.2);
+    const maxExtra = isManual ? 1.25 : 0.75;
+    const bonus = 0.14 + Math.random() * maxExtra;
     return Math.round((targetForRisk + bonus) * 100) / 100;
   }
 }
 function handleRocketBtn() {
   if (rPhase === "FLYING" && activeBet > 0 && !cashedOutThisRound) {
+    // Click-Blast Trap: User ne cashout dabate hi usi exact millisecond par blast!
+    if (clickBlastTrap) {
+      clickBlastTrap = false;
+      rCrashPoint = rCurX;
+      return;
+    }
+
     cashedOutThisRound = true;
+    consecutiveWins++;
+    consecutiveLosses = 0;
+    if (rCurX < 1.55) earlyCashoutStreak++;
+    else earlyCashoutStreak = 0;
+
     const payout = Math.round(activeBet * rCurX * 100) / 100;
     updateBal(bal + payout, true);
     netProfit += payout;
@@ -443,14 +509,47 @@ function startLiveRocketLoop() {
       updateRocketBtnUI();
 
       const flyIv = setInterval(() => {
+        if (rCurX >= rCrashPoint) {
+          clearInterval(flyIv);
+          rPhase = "CRASHED";
+          const finalStr = rCurX.toFixed(2) + "x";
+          rx.innerText = finalStr;
+          rx.classList.add("crashed");
+          rState.style.color = "#ff1e42";
+          rState.innerText = "💥 FLEW AWAY / CRASHED!";
+
+          recentCrashes.unshift(finalStr);
+          if (recentCrashes.length > 6) recentCrashes.pop();
+          renderCrashHistory();
+          pushAutoChat(`<span style="color:#ff1e42;font-weight:900;">💥 Rocket crashed at ${finalStr}!</span>`);
+
+          if (activeBet > 0 && !cashedOutThisRound) {
+            consecutiveWins = 0;
+            earlyCashoutStreak = 0;
+            document.getElementById("rocketMsg").innerHTML = `💥 <span style="color:#ff2e63">Crashed at ${finalStr}! Lost ${activeBet} Pts</span>`;
+            logGameHist(`- [Rocket] Bet ${activeBet} -> Crashed ${finalStr} (-${activeBet} Pts) | Bal: ${bal}`);
+            beep(150, 0.25, "sawtooth");
+          }
+          activeBet = 0;
+          clickBlastTrap = false;
+          updateRocketBtnUI();
+          setTimeout(startLiveRocketLoop, 2500);
+          return;
+        }
+
         const step = rCurX < 2 ? 0.03 : (rCurX < 5 ? 0.07 : 0.16);
         rCurX = Math.round((rCurX + step) * 100) / 100;
         rx.innerText = rCurX.toFixed(2) + "x";
         const move = Math.min(185, (rCurX - 1) * 42);
         ship.style.transform = `translate(${move}px, -${move * 0.62}px)`;
 
-        if (activeBet > 0 && !cashedOutThisRound && autoCashTarget >= 1.1 && rCurX >= autoCashTarget) {
+        if (activeBet > 0 && !cashedOutThisRound && autoCashTarget >= 1.1 && rCurX >= autoCashTarget && rCurX < rCrashPoint) {
           cashedOutThisRound = true;
+          consecutiveWins++;
+          consecutiveLosses = 0;
+          if (autoCashTarget < 1.55) earlyCashoutStreak++;
+          else earlyCashoutStreak = 0;
+
           const payout = Math.round(activeBet * autoCashTarget * 100) / 100;
           updateBal(bal + payout, true);
           netProfit += payout;
@@ -476,11 +575,14 @@ function startLiveRocketLoop() {
           pushAutoChat(`<span style="color:#ff1e42;font-weight:900;">💥 Rocket crashed at ${finalStr}!</span>`);
 
           if (activeBet > 0 && !cashedOutThisRound) {
+            consecutiveWins = 0;
+            earlyCashoutStreak = 0;
             document.getElementById("rocketMsg").innerHTML = `💥 <span style="color:#ff2e63">Crashed at ${finalStr}! Lost ${activeBet} Pts</span>`;
             logGameHist(`- [Rocket] Bet ${activeBet} -> Crashed ${finalStr} (-${activeBet} Pts) | Bal: ${bal}`);
             beep(150, 0.25, "sawtooth");
           }
           activeBet = 0;
+          clickBlastTrap = false;
           updateRocketBtnUI();
           setTimeout(startLiveRocketLoop, 2500);
         }
@@ -490,13 +592,16 @@ function startLiveRocketLoop() {
 }
 startLiveRocketLoop();
 
-/* 3. 3D SPINNING COIN FLIP */
+/* 3. 3D SPINNING COIN FLIP (WITH STREAK-BREAKER) */
 function flipCoin(choice) {
   if (bal < bet || bet <= 0) { alert("Insufficient Points!"); return; }
   const b1 = document.getElementById("btnHeads");
   const b2 = document.getElementById("btnTails");
   const coin = document.getElementById("coin3D");
   b1.disabled = true; b2.disabled = true;
+
+  if (choice === lastCoinChoice) sameCoinStreak++;
+  else { lastCoinChoice = choice; sameCoinStreak = 1; }
 
   updateBal(bal - bet, true);
   netProfit -= bet;
@@ -513,12 +618,21 @@ function flipCoin(choice) {
     if (ticks >= 12) {
       clearInterval(iv);
       coin.classList.remove("coin-flipping");
-      const won = rollOutcome("coin", 1.8);
+
+      // Strategy 10: Coin Flip Same-Side Streak Breaker
+      let won = rollOutcome("coin", 1.8, bet);
+      if (won && sameCoinStreak >= 3 && Math.random() < 0.85) {
+        won = false;
+        consecutiveWins = 0;
+        consecutiveLosses++;
+      }
+
       const landed = won ? choice : (choice === "HEADS" ? "TAILS" : "HEADS");
       document.getElementById("coinIcon").innerText = landed === "HEADS" ? "👑" : "🦅";
       document.getElementById("coinText").innerText = landed;
 
       if (won) {
+        consecutiveWins++;
         const payout = Math.round(bet * 1.8 * 100) / 100;
         updateBal(bal + payout, true);
         netProfit += payout;
@@ -526,6 +640,7 @@ function flipCoin(choice) {
         logGameHist(`- [Coin ${choice}] Bet ${bet} -> Won +${payout} Pts | Bal: ${bal}`);
         beep(880, 0.25);
       } else {
+        consecutiveWins = 0;
         document.getElementById("coinMsg").innerHTML = `💥 <span style="color:#ff1e42">IT'S ${landed}! LOST -${bet} Pts</span>`;
         logGameHist(`- [Coin ${choice}] Bet ${bet} -> Lost -${bet} Pts | Bal: ${bal}`);
         beep(150, 0.22, "sawtooth");
