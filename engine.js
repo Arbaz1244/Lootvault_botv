@@ -9,12 +9,11 @@ const urlBal = params.get("bal");
 
 // Default Normal Win Rates (%) — Admin /setwin command se live change honge
 let cfgRates = {
-  fg: 43,      // Fortune Gems base win %
-  rocket: 44,  // Rocket Crash base win % (for ~2x target)
-  coin: 42     // Coin Flip base win %
+  fg: 43,
+  rocket: 44,
+  coin: 42
 };
 
-// Firebase se live win rates fetch karein
 fetch(`${FB}/config/winrate.json`)
   .then(r => r.json())
   .then(data => {
@@ -26,24 +25,27 @@ fetch(`${FB}/config/winrate.json`)
   })
   .catch(() => {});
 
-// Live Wallet Sync (Firebase + URL Fallback)
-let bal = urlBal !== null ? parseFloat(urlBal) : 0;
-let fbHistoryCache = "";
-let bet = 1;
-let netProfit = 0;
-let totalPlays = 0;
-let consecutiveLosses = 0;
+// Anti-X-Close Session Ledger + Live Firebase Wallet Sync
+const sessionKey = `lv_sess_${uid}_${tok}`;
+const savedSess = localStorage.getItem(sessionKey);
+let bal = 0;
 
-function syncFromFirebase() {
-  if (uid === "0") return;
+if (savedSess !== null) {
+  bal = parseFloat(savedSess);
+} else if (urlBal !== null) {
+  bal = parseFloat(urlBal);
+  localStorage.setItem(sessionKey, bal);
+}
+
+let fbHistoryCache = "";
+if (uid !== "0") {
   fetch(`${FB}/users/${uid}.json`)
     .then(r => r.json())
     .then(data => {
-      if (data && data.bal !== undefined && data.bal !== null) {
+      if (savedSess === null && data && data.bal !== undefined && data.bal !== null) {
         bal = Math.max(0, Math.round(parseFloat(data.bal) * 100) / 100);
+        localStorage.setItem(sessionKey, bal);
         document.getElementById("balDisplay").innerText = bal;
-      } else if (urlBal !== null) {
-        pushBalanceToFirebase(bal);
       }
       if (data && data.history) {
         fbHistoryCache = String(data.history);
@@ -52,24 +54,10 @@ function syncFromFirebase() {
     .catch(() => {});
 }
 
-function pushBalanceToFirebase(newBal) {
-  if (uid === "0") return;
-  fetch(`${FB}/users/${uid}/bal.json`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(newBal)
-  }).catch(() => {});
-}
-
-function logGameHistoryToFirebase(entryLine) {
-  if (uid === "0") return;
-  fbHistoryCache = (entryLine + "\n" + fbHistoryCache).trim().slice(0, 3500);
-  fetch(`${FB}/users/${uid}/history.json`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fbHistoryCache)
-  }).catch(() => {});
-}
+let bet = 1;
+let netProfit = 0;
+let totalPlays = 0;
+let consecutiveLosses = 0;
 
 let audioCtx = null;
 function beep(freq, dur, type = "sine") {
@@ -85,12 +73,30 @@ function beep(freq, dur, type = "sine") {
   } catch (e) {}
 }
 
-function updateBal(newVal, saveToCloud = true) {
+function pushBalanceToFirebase(newBal) {
+  if (uid === "0") return;
+  fetch(`${FB}/users/${uid}/bal.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(newBal)
+  }).catch(() => {});
+}
+
+function logGameHist(entry) {
+  if (uid === "0") return;
+  fbHistoryCache = (entry + "\n" + fbHistoryCache).trim().slice(0, 3200);
+  fetch(`${FB}/users/${uid}/history.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fbHistoryCache)
+  }).catch(() => {});
+}
+
+function updateBal(newVal, syncCloud = true) {
   bal = Math.max(0, Math.round(newVal * 100) / 100);
+  localStorage.setItem(sessionKey, bal);
   document.getElementById("balDisplay").innerText = bal;
-  if (saveToCloud) {
-    pushBalanceToFirebase(bal);
-  }
+  if (syncCloud) pushBalanceToFirebase(bal);
 }
 
 function updateBetLabels() {
@@ -99,11 +105,8 @@ function updateBetLabels() {
     if (el) el.innerText = bet;
   });
 }
-
-// Initial display & live Firebase sync
 updateBal(bal, false);
 updateBetLabels();
-syncFromFirebase();
 
 function selectPreset(val, el) {
   bet = val;
@@ -136,7 +139,7 @@ function switchTab(tab, el) {
   beep(450, 0.06);
 }
 
-// Smart House-Edge & Target Multiplier Risk Engine
+// Strong House-Edge + Target Multiplier Risk Engine
 function rollOutcome(gameType, mult) {
   totalPlays++;
   const isAllIn = (bet >= bal - 0.01) && (bal > 4);
@@ -154,23 +157,16 @@ function rollOutcome(gameType, mult) {
   }
 
   let winRate = baseRate;
-
   if (consecutiveLosses >= 4 && bet <= 3 && mult <= 2.5 && !isAllIn) {
     winRate = Math.max(winRate, 68);
   }
-
-  if (isAllIn) {
-    winRate = Math.min(7, winRate);
-  } else if (bet > 4) {
-    winRate = Math.min(12, winRate);
-  } else if (netProfit >= 12 || totalPlays >= 18) {
-    winRate = Math.min(15, winRate);
-  }
+  if (isAllIn) winRate = Math.min(7, winRate);
+  else if (bet > 4) winRate = Math.min(12, winRate);
+  else if (netProfit >= 12 || totalPlays >= 18) winRate = Math.min(15, winRate);
 
   const won = (Math.random() * 100) <= winRate;
   if (won) consecutiveLosses = 0;
   else consecutiveLosses++;
-
   return won;
 }
 
@@ -218,20 +214,20 @@ function playFortuneGems() {
         updateBal(bal + payout, true);
         netProfit += payout;
         document.getElementById("fgMsg").innerHTML = `🎉 <span style="color:#00e676">WIN! ${sym}×3 × ${chosenMult}x = +${payout} Pts</span>`;
-        logGameHistoryToFirebase(`• 🎰 Fortune Gems: Bet ${bet} → Won +${payout} Pts (${chosenMult}x) [Bal: ${bal}]`);
+        logGameHist(`- [Fortune Gems] Bet ${bet} -> Won +${payout} Pts (${chosenMult}x) | Bal: ${bal}`);
         beep(880, 0.25);
       } else {
         const nonMatch = ["🔴", "🟢", "🔵", "💎", "👑", "🍀", "🔴", "💎", "🟢"];
         cells.forEach((c, idx) => c.innerText = nonMatch[idx]);
         document.getElementById("mMid").innerText = multPool[Math.floor(Math.random() * multPool.length)];
         document.getElementById("fgMsg").innerHTML = `💥 <span style="color:#ff2e63">No Payline Match! -${bet} Pts</span>`;
-        logGameHistoryToFirebase(`• 🎰 Fortune Gems: Bet ${bet} → Lost -${bet} Pts [Bal: ${bal}]`);
+        logGameHist(`- [Fortune Gems] Bet ${bet} -> Lost -${bet} Pts | Bal: ${bal}`);
         beep(160, 0.2, "sawtooth");
       }
       btn.disabled = false;
     }
   }, 75);
-             }
+        }
 /* 2. CONTINUOUS LIVE ROCKET CRASH + AUTO CHAT & RISK CONTROL */
 let rPhase = "WAIT";
 let rCurX = 1.00;
@@ -360,7 +356,7 @@ function handleRocketBtn() {
     updateBal(bal + payout, true);
     netProfit += payout;
     document.getElementById("rocketMsg").innerHTML = `🚀 <span style="color:#00e676">CASHED OUT AT ${rCurX.toFixed(2)}x! (+${payout} Pts)</span>`;
-    logGameHistoryToFirebase(`• 🚀 Rocket: Bet ${activeBet} → Cashed ${rCurX.toFixed(2)}x (+${payout} Pts) [Bal: ${bal}]`);
+    logGameHist(`- [Rocket] Bet ${activeBet} -> Cashed ${rCurX.toFixed(2)}x (+${payout} Pts) | Bal: ${bal}`);
     beep(920, 0.25);
     updateRocketBtnUI();
     return;
@@ -439,7 +435,7 @@ function startLiveRocketLoop() {
           updateBal(bal + payout, true);
           netProfit += payout;
           document.getElementById("rocketMsg").innerHTML = `🎯 <span style="color:#00e676">AUTO CASHED OUT AT ${autoCashTarget}x! (+${payout} Pts)</span>`;
-          logGameHistoryToFirebase(`• 🚀 Rocket: Bet ${activeBet} → Auto ${autoCashTarget}x (+${payout} Pts) [Bal: ${bal}]`);
+          logGameHist(`- [Rocket] Bet ${activeBet} -> Auto ${autoCashTarget}x (+${payout} Pts) | Bal: ${bal}`);
           beep(920, 0.25);
         }
 
@@ -461,7 +457,7 @@ function startLiveRocketLoop() {
 
           if (activeBet > 0 && !cashedOutThisRound) {
             document.getElementById("rocketMsg").innerHTML = `💥 <span style="color:#ff2e63">Crashed at ${finalStr}! Lost ${activeBet} Pts</span>`;
-            logGameHistoryToFirebase(`• 🚀 Rocket: Bet ${activeBet} → Crashed ${finalStr} (-${activeBet} Pts) [Bal: ${bal}]`);
+            logGameHist(`- [Rocket] Bet ${activeBet} -> Crashed ${finalStr} (-${activeBet} Pts) | Bal: ${bal}`);
             beep(150, 0.25, "sawtooth");
           }
           activeBet = 0;
@@ -507,11 +503,11 @@ function flipCoin(choice) {
         updateBal(bal + payout, true);
         netProfit += payout;
         document.getElementById("coinMsg").innerHTML = `🎉 <span style="color:#00e676">IT'S ${landed}! WON +${payout} Pts</span>`;
-        logGameHistoryToFirebase(`• 🪙 Coin (${choice}): Bet ${bet} → Won +${payout} Pts [Bal: ${bal}]`);
+        logGameHist(`- [Coin ${choice}] Bet ${bet} -> Won +${payout} Pts | Bal: ${bal}`);
         beep(880, 0.25);
       } else {
         document.getElementById("coinMsg").innerHTML = `💥 <span style="color:#ff1e42">IT'S ${landed}! LOST -${bet} Pts</span>`;
-        logGameHistoryToFirebase(`• 🪙 Coin (${choice}): Bet ${bet} → Lost -${bet} Pts [Bal: ${bal}]`);
+        logGameHist(`- [Coin ${choice}] Bet ${bet} -> Lost -${bet} Pts | Bal: ${bal}`);
         beep(150, 0.22, "sawtooth");
       }
       b1.disabled = false; b2.disabled = false;
@@ -520,6 +516,7 @@ function flipCoin(choice) {
 }
 
 function syncAndClose() {
+  localStorage.removeItem(sessionKey);
   pushBalanceToFirebase(bal);
   if (tg && uid !== "0" && tok) {
     tg.sendData(`LVSYNC|${uid}|${bal}|${tok}`);
