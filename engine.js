@@ -7,6 +7,13 @@ const uid = params.get("uid") || "0";
 const tok = params.get("tok") || "";
 const urlBal = params.get("bal");
 
+// Plug & Play Future Games Registry (Naya game add karne ke liye bas yahan view ID add karein)
+const GAME_VIEWS = {
+  fg: "view-fg",
+  rocket: "view-rocket",
+  coin: "view-coin"
+};
+
 // Default Normal Win Rates (%) — Admin /setwin command se live change honge
 let cfgRates = {
   fg: 43,
@@ -100,7 +107,7 @@ function updateBal(newVal, syncCloud = true) {
 }
 
 function updateBetLabels() {
-  ["betLbl1", "betLbl2", "betLbl3", "betLbl4"].forEach(id => {
+  ["betLbl1", "betLbl2", "betLbl3", "betLbl4", "betLbl5"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerText = bet;
   });
@@ -133,9 +140,10 @@ function applyCustomBet() {
 function switchTab(tab, el) {
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
   el.classList.add("active");
-  document.getElementById("view-fg").style.display = tab === "fg" ? "block" : "none";
-  document.getElementById("view-rocket").style.display = tab === "rocket" ? "block" : "none";
-  document.getElementById("view-coin").style.display = tab === "coin" ? "block" : "none";
+  Object.keys(GAME_VIEWS).forEach(key => {
+    const v = document.getElementById(GAME_VIEWS[key]);
+    if (v) v.style.display = (key === tab) ? "block" : "none";
+  });
   beep(450, 0.06);
 }
 
@@ -144,20 +152,21 @@ function rollOutcome(gameType, mult) {
   totalPlays++;
   const isAllIn = (bet >= bal - 0.01) && (bal > 4);
   let baseRate = cfgRates[gameType] !== undefined ? cfgRates[gameType] : 42;
+  const effectiveMult = mult > 0 ? mult : 2.2;
 
   if (gameType === "rocket") {
-    if (mult <= 1.5) baseRate = Math.min(62, baseRate + 14);
-    else if (mult <= 2.2) baseRate = baseRate;
-    else if (mult <= 3.5) baseRate = Math.round(baseRate * 0.62);
-    else if (mult <= 5.5) baseRate = Math.round(baseRate * 0.45);
-    else if (mult <= 8.0) baseRate = Math.round(baseRate * 0.28);
+    if (effectiveMult <= 1.5) baseRate = Math.min(62, baseRate + 14);
+    else if (effectiveMult <= 2.2) baseRate = baseRate;
+    else if (effectiveMult <= 3.5) baseRate = Math.round(baseRate * 0.62);
+    else if (effectiveMult <= 5.5) baseRate = Math.round(baseRate * 0.45);
+    else if (effectiveMult <= 8.0) baseRate = Math.round(baseRate * 0.28);
     else baseRate = Math.max(8, Math.round(baseRate * 0.22));
-  } else if (mult >= 3) {
+  } else if (effectiveMult >= 3) {
     baseRate = Math.round(baseRate * 0.55);
   }
 
   let winRate = baseRate;
-  if (consecutiveLosses >= 4 && bet <= 3 && mult <= 2.5 && !isAllIn) {
+  if (consecutiveLosses >= 4 && bet <= 3 && effectiveMult <= 2.5 && !isAllIn) {
     winRate = Math.max(winRate, 68);
   }
   if (isAllIn) winRate = Math.min(7, winRate);
@@ -227,20 +236,26 @@ function playFortuneGems() {
       btn.disabled = false;
     }
   }, 75);
-        }
-/* 2. CONTINUOUS LIVE ROCKET CRASH + AUTO CHAT & RISK CONTROL */
+}
+/* 2. CONTINUOUS LIVE ROCKET CRASH (MANUAL DEFAULT + OPTIONAL AUTO-CASHOUT) */
 let rPhase = "WAIT";
 let rCurX = 1.00;
 let rCrashPoint = 2.00;
 let activeBet = 0;
 let queuedBet = 0;
-let autoCashTarget = 2.0;
+let autoCashTarget = 0; // 0 = Manual Mode by default! Sirf user set karega tabhi auto-cashout hoga
 let cashedOutThisRound = false;
 let recentCrashes = ["2.41x", "1.34x", "4.78x", "1.82x", "9.67x"];
 
 function initRocketSocialUI() {
   const rView = document.getElementById("view-rocket");
   if (!rView || document.getElementById("lvAutoChatBox")) return;
+
+  const autoInp = document.getElementById("autoCashInp");
+  if (autoInp) {
+    autoInp.value = "";
+    autoInp.placeholder = "Off (Manual)";
+  }
 
   const histBar = document.createElement("div");
   histBar.id = "lvCrashHist";
@@ -275,7 +290,7 @@ const botNames = ["Rahul_99", "AnkitKing", "SauravX", "Priya_OP", "VickyBhai", "
 const chatLines = [
   "4.78x pe cashout mara bhai aaj 🔥",
   "9.67x gaya tha pichla round 😱",
-  "2x auto cashout safe rehta hai bro",
+  "Manual cashout best hai 2.5x pe niklo",
   "Arre 1.34x pe blast ho gaya 😂",
   "Next round 5x target rakha hai maine",
   "Chhoti bet se khelo profit banega 💯",
@@ -313,11 +328,21 @@ setInterval(() => {
 function setAutoCash() {
   const inp = document.getElementById("autoCashInp");
   if (!inp) return;
-  const v = parseFloat(inp.value);
+  const rawVal = inp.value.trim();
+  if (!rawVal || parseFloat(rawVal) <= 0) {
+    autoCashTarget = 0;
+    inp.value = "";
+    beep(420, 0.08);
+    document.getElementById("rocketMsg").innerText = "🖐 Manual Cashout Mode Active (Auto OFF)";
+    return;
+  }
+  const v = parseFloat(rawVal);
   if (!isNaN(v) && v >= 1.1) {
     autoCashTarget = Math.round(v * 100) / 100;
     beep(620, 0.08);
     document.getElementById("rocketMsg").innerText = `🎯 Auto-Cashout set at ${autoCashTarget}x`;
+  } else {
+    alert("Minimum Auto-Cashout 1.1x rakhein (ya OFF karne ke liye 0 likhein)!");
   }
 }
 
@@ -330,22 +355,25 @@ function generateNaturalCrashPoint(hasBet) {
     return Math.round((10.0 + Math.random() * 6.5) * 100) / 100;
   }
 
-  const won = rollOutcome("rocket", autoCashTarget);
+  // Agar user ne Auto-Cashout OFF (0) rakha hai toh realistic 2.2x risk curve use hogi
+  const targetForRisk = autoCashTarget >= 1.1 ? autoCashTarget : 2.2;
+  const won = rollOutcome("rocket", targetForRisk);
+
   if (!won) {
-    if (autoCashTarget <= 1.5) {
-      return Math.round((1.04 + Math.random() * (autoCashTarget - 1.06)) * 100) / 100;
+    if (targetForRisk <= 1.5) {
+      return Math.round((1.04 + Math.random() * (targetForRisk - 1.06)) * 100) / 100;
     }
     const r = Math.random();
     if (r < 0.45) {
-      return Math.round((1.10 + Math.random() * Math.min(0.55, autoCashTarget - 1.15)) * 100) / 100;
+      return Math.round((1.10 + Math.random() * Math.min(0.55, targetForRisk - 1.15)) * 100) / 100;
     } else {
-      const lowBound = Math.max(1.25, autoCashTarget * 0.65);
-      const highBound = Math.max(lowBound + 0.05, autoCashTarget - 0.05);
+      const lowBound = Math.max(1.25, targetForRisk * 0.65);
+      const highBound = Math.max(lowBound + 0.05, targetForRisk - 0.05);
       return Math.round((lowBound + Math.random() * (highBound - lowBound)) * 100) / 100;
     }
   } else {
-    const bonus = Math.random() < 0.7 ? (0.18 + Math.random() * 1.45) : (1.5 + Math.random() * 4.5);
-    return Math.round((autoCashTarget + bonus) * 100) / 100;
+    const bonus = Math.random() < 0.7 ? (0.25 + Math.random() * 1.85) : (1.8 + Math.random() * 5.2);
+    return Math.round((targetForRisk + bonus) * 100) / 100;
   }
 }
 
@@ -374,7 +402,8 @@ function handleRocketBtn() {
   netProfit -= bet;
   queuedBet = bet;
   beep(540, 0.08);
-  document.getElementById("rocketMsg").innerText = `✅ ${queuedBet} Pts Bet Locked for Takeoff!`;
+  const modeTxt = autoCashTarget >= 1.1 ? `Auto @ ${autoCashTarget}x` : "Manual Cashout";
+  document.getElementById("rocketMsg").innerText = `✅ ${queuedBet} Pts Locked (${modeTxt})`;
   updateRocketBtnUI();
 }
 
@@ -429,7 +458,8 @@ function startLiveRocketLoop() {
         const move = Math.min(185, (rCurX - 1) * 42);
         ship.style.transform = `translate(${move}px, -${move * 0.62}px)`;
 
-        if (activeBet > 0 && !cashedOutThisRound && rCurX >= autoCashTarget) {
+        // Sirf tabhi auto-cashout hoga jab user ne khud autoCashTarget >= 1.1 set kiya ho!
+        if (activeBet > 0 && !cashedOutThisRound && autoCashTarget >= 1.1 && rCurX >= autoCashTarget) {
           cashedOutThisRound = true;
           const payout = Math.round(activeBet * autoCashTarget * 100) / 100;
           updateBal(bal + payout, true);
