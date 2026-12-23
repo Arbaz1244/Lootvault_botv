@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>💎 𝐋𝐎𝐎𝐓 𝐕𝐀𝐔𝐋𝐓 VIP</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand-wrap">
+    <img src="dp.jpg" alt="DP" class="brand-dp" onerror="this.style.display='none'">
+    <div>
+      <div class="brand">💎 𝐋𝐎𝐎𝐓 𝐕𝐀𝐔𝐋𝐓</div>
+      <div class="brand-sub">OFFICIAL VIP ARCADE • 🛡️ 1-TAB LOCK</div>
+    </div>
+  </div>
+  <div class="bal-pill">💰 <span id="balDisplay">0</span> Pts</div>
+</div>
+
+<!-- PRESET + CUSTOM SET BET -->
+<div class="bet-wrap">
+  <div class="bet-bar">
+    <button class="bet-btn active" onclick="selectPreset(1, this)">1 Pt</button>
+    <button class="bet-btn" onclick="selectPreset(2, this)">2 Pts</button>
+    <button class="bet-btn" onclick="selectPreset(5, this)">5 Pts</button>
+    <button class="bet-btn" onclick="selectPreset(10, this)">10 Pts</button>
+    <button class="bet-btn" onclick="selectPreset(25, this)">25 Pts</button>
+  </div>
+  <div class="custom-bet-row">
+    <input type="number" id="customBetInp" class="custom-inp" placeholder="Custom Bet" min="0.5" step="0.5">
+    <button class="set-btn" onclick="applyCustomBet()">SET BET</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('fg', this)">🦅 Fortune Gems</div>
+  <div class="tab" onclick="switchTab('rocket', this)">🚀 Live Crash</div>
+  <div class="tab" onclick="switchTab('coin', this)">🪙 Royal Coin</div>
+</div>
+
+<!-- 1. JILI FORTUNE GEMS DELUXE -->
+<div id="view-fg" class="stage">
+  <div class="game-title">🦅 FORTUNE GEMS DELUXE</div>
+  <div class="game-sub">5 Paylines + Spinning 4th Multiplier Wheel (Up to 15x)</div>
+
+  <div class="jili-frame">
+    <div class="reel-col">
+      <div class="gem-cell">💎</div><div class="gem-cell">🦅</div><div class="gem-cell">🔴</div>
+    </div>
+    <div class="reel-col">
+      <div class="gem-cell">👑</div><div class="gem-cell">🦅</div><div class="gem-cell">🟢</div>
+    </div>
+    <div class="reel-col">
+      <div class="gem-cell">🔵</div><div class="gem-cell">🦅</div><div class="gem-cell">💎</div>
+    </div>
+    <div class="mult-col">
+      <div class="mult-box" id="mTop">2x</div>
+      <div class="mult-box center" id="mMid">1x</div>
+      <div class="mult-box" id="mBot">5x</div>
+    </div>
+  </div>
+
+  <button class="action-btn" id="spinBtn" onclick="playFortuneGems()">🎰 SPIN (<span id="betLbl1">1</span> Pts)</button>
+  <div class="status-banner" id="fgMsg">Match 3 gems × 4th Wheel Multiplier!</div>
+</div>
+
+<!-- 2. CONTINUOUS LIVE ROCKET CRASH -->
+<div id="view-rocket" class="stage" style="display:none;">
+  <div class="game-title">🚀 LIVE ROCKET CRASH</div>
+  <div class="game-sub">Continuous Live Flight — Bet Next Round or Cashout Live!</div>
+
+  <div class="rocket-box">
+    <div class="stars-bg"></div>
+    <div class="rocket-state" id="rState">PREPARING FLIGHT...</div>
+    <div class="rocket-x" id="rocketX">1.00x</div>
+    <div class="rocket-ship" id="rocketShip">🚀</div>
+  </div>
+
+  <div class="auto-row">
+    <label>Auto Cashout (X):</label>
+    <div style="display:flex; gap:6px;">
+      <input type="number" id="autoCashInp" class="custom-inp" value="" placeholder="Off (Max 10)" min="1.1" max="10" step="0.1" style="width:85px;">
+      <button class="set-btn" onclick="setAutoCash()">SET</button>
+    </div>
+  </div>
+
+  <button class="action-btn" id="rocketBtn" onclick="handleRocketBtn()">🔥 PLACE BET (<span id="betLbl2">1</span> Pts)</button>
+  <div class="status-banner" id="rocketMsg">Lock bet before takeoff or cashout live!</div>
+</div>
+
+<!-- 3. 3D ROYAL COIN FLIP -->
+<div id="view-coin" class="stage" style="display:none;">
+  <div class="game-title">🪙 𝐋𝐎𝐎𝐓 𝐕𝐀𝐔𝐋𝐓 COIN FLIP</div>
+  <div class="game-sub">Instant 1.8x Win — Royal Crown vs Garuda!</div>
+
+  <div class="coin-stage">
+    <div class="coin-3d" id="coin3D">
+      <img src="dp.jpg" class="coin-dp-bg" onerror="this.style.display='none'">
+      <span id="coinIcon" style="font-size:32px; z-index:2;">👑</span>
+      <span id="coinText" style="font-size:11px; z-index:2; background:rgba(0,0,0,0.65); padding:2px 6px; border-radius:6px; color:#ffd700;">HEADS</span>
+    </div>
+    <div class="coin-btns">
+      <button class="action-btn" id="btnHeads" onclick="flipCoin('HEADS')">👑 HEADS (<span id="betLbl3">1</span> Pts)</button>
+      <button class="action-btn green-btn" id="btnTails" onclick="flipCoin('TAILS')">🦅 TAILS (<span id="betLbl4">1</span> Pts)</button>
+    </div>
+  </div>
+  <div class="status-banner" id="coinMsg">Choose HEADS or TAILS to flip!</div>
+</div>
+
+<button class="sync-btn" onclick="syncAndClose()">✅ Save & Sync Balance to Bot</button>
+
+<script src="guard.js?v=2"></script>
+<script src="engine.js?v=3"></script>
+</body>
+</html>
